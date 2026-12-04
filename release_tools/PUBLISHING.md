@@ -10,6 +10,8 @@ python release_tools/build_release.py --package "D:/배포/R419_Release_Candidat
 
 정식 GitHub Release `modelchange-461`에 다음 네 파일을 첨부합니다. 파일이 모두 올라온 다음 Draft를 해제합니다. 같은 버전의 파일을 덮어쓰지 말고 수정할 때마다 번호를 올립니다.
 
+사용자가 기존 공개 버전을 유지하는 보완 배포를 명시적으로 요청한 경우에는 `--release-version 461 --sequence 462`처럼 공개 버전과 증가하는 내부 순서를 구분할 수 있습니다. 기존 공개 파일과 해시를 먼저 보관하고 새 파일을 임시 이름으로 모두 올려 검증한 뒤 교체합니다. 업데이트 서명과 본문은 마지막에 교체하며, 기존 Git 태그는 이동하지 않습니다. 공개 설명에는 보완 소스 커밋과 검증 범위를 명시합니다.
+
 - `ModelChangeMod-R461-install.zip`
 - `modelchange-update.zip`
 - `modelchange-update.json`

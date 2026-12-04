@@ -32,7 +32,9 @@ def inventory(files):
   else:continue
   if allowed(target):result[target]=path
  return result
-def build(package,repo,sequence,key_path,output):
+def build(package,repo,sequence,key_path,output,release_version=None):
+ release_version=sequence if release_version is None else release_version
+ if not isinstance(release_version,int) or release_version<1 or release_version>sequence:raise ValueError('Invalid public release version')
  package=Path(package).resolve();key_path=Path(key_path).resolve();output=Path(output).resolve()
  if key_path.is_relative_to(package) or key_path.is_relative_to(HERE) or output.is_relative_to(package):raise ValueError('Private key and build output must be outside public sources')
  key=serialization.load_pem_private_key(key_path.read_bytes(),password=None);numbers=key.public_key().public_numbers();public={'n':format(numbers.n,'x'),'e':numbers.e}
@@ -67,15 +69,15 @@ def build(package,repo,sequence,key_path,output):
  current_case={k.casefold() for k in current}
  removed=sorted(k for k in history['known'] if k.casefold() not in current_case)
  before={rel:history['known'].get(rel,[]) for rel in set(updates)|set(removed) if not rel.startswith('runtime/')}
- dest=output/('modelchange-'+str(sequence));dest.mkdir(parents=True,exist_ok=True)
+ dest=output/('modelchange-'+str(release_version));dest.mkdir(parents=True,exist_ok=True)
  update_zip=dest/'modelchange-update.zip'
  with zipfile.ZipFile(update_zip,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
   for rel,data in updates.items():z.writestr(rel,data)
  manifest={'schema':2,'product':'ModelChangeMod','sequence':sequence,'tag':dest.name,'zip_sha256':sha(update_zip),'files':{rel:digest(data) for rel,data in updates.items()},'before':before,'remove':removed}
  raw=json.dumps(manifest,sort_keys=True,separators=(',',':')).encode();sig=key.sign(raw,padding.PKCS1v15(),hashes.SHA256());signed(raw,sig,cfg);verify_zip(update_zip,manifest)
  atomic(dest/'modelchange-update.json',raw);atomic(dest/'modelchange-update.sig',base64.b64encode(sig))
- original_manifest=json.loads((package/'package_manifest.json').read_bytes());original_manifest['release']='R'+str(sequence)+'-Patched';original_manifest['files']={rel:sha(f) for rel,f in files.items()};original_manifest['files'][cfg_rel]=digest(config_bytes)
- install_zip=dest/('ModelChangeMod-R'+str(sequence)+'-install.zip')
+ original_manifest=json.loads((package/'package_manifest.json').read_bytes());original_manifest['release']='R'+str(release_version)+'-Patched';original_manifest['update_sequence']=sequence;original_manifest['files']={rel:sha(f) for rel,f in files.items()};original_manifest['files'][cfg_rel]=digest(config_bytes)
+ install_zip=dest/('ModelChangeMod-R'+str(release_version)+'-install.zip')
  with zipfile.ZipFile(install_zip,'w',zipfile.ZIP_DEFLATED,compresslevel=6,allowZip64=True) as z:
   for rel,f in files.items():
    if rel==cfg_rel:z.writestr('ModelChangeMod/'+rel,config_bytes)
@@ -90,9 +92,10 @@ def build(package,repo,sequence,key_path,output):
  history['last_sequence']=sequence
  # Caller promotes this history only after successful publication.
  atomic(key_path.with_name('release_history.pending.json'),json.dumps(history,indent=2).encode())
- audit={'sequence':sequence,'files':len(files),'original_model_files':0,'work_files':0,'empty_original_folder':True,'update_entries':len(updates),'removals':len(removed),'assets':{f.name:{'bytes':f.stat().st_size,'sha256':sha(f)} for f in dest.iterdir() if f.is_file() and f.name!='build-audit.json'}}
+ audit={'sequence':sequence,'release_version':release_version,'files':len(files),'original_model_files':0,'work_files':0,'empty_original_folder':True,'update_entries':len(updates),'removals':len(removed),'assets':{f.name:{'bytes':f.stat().st_size,'sha256':sha(f)} for f in dest.iterdir() if f.is_file() and f.name!='build-audit.json'}}
  atomic(dest/'build-audit.json',json.dumps(audit,indent=2).encode());print(json.dumps(audit,ensure_ascii=False));return dest
 if __name__=='__main__':
  p=argparse.ArgumentParser()
  for name in ('package','repo','sequence','key','output'):p.add_argument('--'+name,required=True,type=int if name=='sequence' else str)
- a=p.parse_args();build(a.package,a.repo,a.sequence,a.key,a.output)
+ p.add_argument('--release-version',type=int,help='Keep the public version/tag for an explicitly requested repair; sequence must still increase')
+ a=p.parse_args();build(a.package,a.repo,a.sequence,a.key,a.output,a.release_version)
